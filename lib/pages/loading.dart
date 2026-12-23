@@ -8,18 +8,35 @@ class Loading extends StatefulWidget {
 }
 
 class _LoadingState extends State<Loading> {
-  
-  String time = 'loading';
+
+  bool hasError = false;
 
   void setupWorldTime() async{
-    WorldTime instance = WorldTime(location: 'Berlin', flag: 'germany.png', url: 'Europe/Berlin');
-    await instance.getTime();
-    Navigator.pushReplacementNamed(context, '/home', arguments: {
-      'location': instance.location,
-      'flag' : instance.flag,
-      'time': instance.time,
-      'isDaytime' : instance.isDaytime
-    });
+    try{
+      WorldTime instance = WorldTime(location: 'India', flag: 'india.png', url: 'Asia/Kolkata');
+
+      await instance.getTime();
+
+      if(!mounted) return;
+
+      Navigator.pushReplacementNamed(context, '/home', arguments: {
+        'location': instance.location,
+        'flag' : instance.flag,
+        'time': instance.time,
+        'date' : instance.date,
+        'isDaytime' : instance.isDaytime,
+        'utcOffset' : instance.utcOffset,
+        'timeDifference' : instance.timeDifference,
+        'currTime' : instance.currTime
+      });
+    } catch(e){
+      print(e);
+      if(!mounted) return;
+
+      setState(() {
+        hasError = true;
+      });
+    }
   }
 
   @override
@@ -30,12 +47,47 @@ class _LoadingState extends State<Loading> {
 
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.blue[900],
+      backgroundColor: Color(0xFFDCEAF7),
       body: Center(
-        child: SpinKitFadingCube(
-          color: Colors.white,
-          size: 80.0,
-        ),
+        child: hasError ? Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Unable to fetch time',
+              style: TextStyle(
+                color: Color(0xFF203B59),
+                fontSize: 20,
+              ),
+            ),
+            SizedBox(height: 20),
+            ElevatedButton(
+                onPressed: (){
+                  setState(() {
+                    hasError = false;
+                  });
+                  setupWorldTime();
+                },
+                child:Text('Retry'),
+            ),
+          ],
+        )
+        : Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SpinKitFadingCube(
+              color: Color(0xFF345C85),
+              size: 50.0,
+            ),
+            SizedBox(height: 25),
+            Text(
+              'Fetching local time...',
+              style: TextStyle(
+                color: Color(0xFF203B59),
+                fontSize: 16,
+              ),
+            )
+          ],
+        )
       ),
     );
   }

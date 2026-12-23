@@ -1,0 +1,357 @@
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index 38f8c9c..d602a91 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -1,4 +1,5 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
++    <uses-permission android:name="android.permission.INTERNET" />
+     <application
+         android:label="world_time"
+         android:name="${applicationName}"
+diff --git a/lib/pages/choose_location.dart b/lib/pages/choose_location.dart
+index 7ae679d..625aa60 100644
+--- a/lib/pages/choose_location.dart
++++ b/lib/pages/choose_location.dart
+@@ -8,9 +8,11 @@ class ChooseLocation extends StatefulWidget {
+ 
+ class _ChooseLocationState extends State<ChooseLocation> {
+ 
++  bool isLoading = false;
++
+   List<WorldTime> locations = [
+     WorldTime(url: 'Europe/London', location: 'London', flag: 'uk.png'),
+-    WorldTime(url: 'Europe/Berlin', location: 'Athens', flag: 'greece.png'),
++    WorldTime(url: 'Europe/Athens', location: 'Athens', flag: 'greece.png'),
+     WorldTime(url: 'Africa/Cairo', location: 'Cairo', flag: 'egypt.png'),
+     WorldTime(url: 'Africa/Nairobi', location: 'Nairobi', flag: 'kenya.png'),
+     WorldTime(url: 'America/Chicago', location: 'Chicago', flag: 'usa.png'),
+@@ -20,16 +22,40 @@ class _ChooseLocationState extends State<ChooseLocation> {
+   ];
+ 
+   void updateTime(index) async{
+-    WorldTime instance = locations[index];
+-    await instance.getTime();
++    if(isLoading) return;
+ 
+-    //navigate to home screen
+-    Navigator.pop(context, {
+-      'location': instance.location,
+-      'flag' : instance.flag,
+-      'time': instance.time,
+-      'isDaytime' : instance.isDaytime
++    setState(() {
++      isLoading = true;
+     });
++
++    try{
++      WorldTime instance = locations[index];
++      await instance.getTime();
++
++      if(!mounted) return;
++
++      //navigate to home screen
++      Navigator.pop(context, {
++        'location': instance.location,
++        'flag' : instance.flag,
++        'time': instance.time,
++        'date' : instance.date,
++        'isDaytime' : instance.isDaytime
++      });
++    }catch(e){
++      if (!mounted) return;
++
++      setState(() {
++        isLoading = false;
++      });
++
++      ScaffoldMessenger.of(context).showSnackBar(
++        SnackBar(
++          content: Text('Unable to fetch time. Try again.'),
++        ),
++      );
++    }
++
+   }
+ 
+   @override
+@@ -46,22 +72,24 @@ class _ChooseLocationState extends State<ChooseLocation> {
+         centerTitle: true,
+         elevation: 0 ,
+       ),
+-      body: ListView.builder(
+-        itemCount: locations.length,
+-          itemBuilder: (context, index){
+-            return Card(
+-              child: ListTile(
+-                onTap: (){
+-                  updateTime(index);
+-                },
+-                title: Text(locations[index].location),
+-                leading: CircleAvatar(
+-                  backgroundImage: AssetImage('assets/${locations[index].flag}'),
+-                ),
+-              ),
+-            );
+-          }
+-      ),
++      body: isLoading
++          ? Center(child: CircularProgressIndicator())
++          :ListView.builder(
++            itemCount: locations.length,
++              itemBuilder: (context, index){
++                return Card(
++                  child: ListTile(
++                    onTap: (){
++                      updateTime(index);
++                    },
++                    title: Text(locations[index].location),
++                    leading: CircleAvatar(
++                      backgroundImage: AssetImage('assets/${locations[index].flag}'),
++                    ),
++                  ),
++                );
++              }
++          ),
+     );
+   }
+ }
+diff --git a/lib/pages/home.dart b/lib/pages/home.dart
+index 51eab18..a320eec 100644
+--- a/lib/pages/home.dart
++++ b/lib/pages/home.dart
+@@ -22,45 +22,34 @@ class _HomeState extends State<Home> {
+ 
+     //set background
+     String bgImage = data['isDaytime'] ? 'day.png' : 'night.png';
+-    Color bgColor = data['isDaytime'] ? Colors.blue : Colors.indigo[700]!;
++    List <Color> bgColors = data['isDaytime'] ? [Color(0xFFDCEAF7),
++      Color(0xFF9DBDDF)] : [ Color(0xFF101827),
++      Color(0xFF303B68)];
++    Color textColor = data['isDaytime'] ? Color(0xFF203B59) : Colors.white;
+ 
+     return Scaffold(
+-      backgroundColor: bgColor,
++      backgroundColor: bgColors[0],
+       body: Container(
++        width: double.infinity,
++        height: double.infinity,
+         decoration: BoxDecoration(
+-          image: DecorationImage(
+-              image: AssetImage('assets/$bgImage'),
+-            fit: BoxFit.cover,
+-          )
++          gradient: LinearGradient(
++            begin: Alignment.topLeft,
++            end: Alignment.bottomRight,
++            colors: bgColors,
++          ),
+         ),
+         child: Padding(
+           padding: const EdgeInsets.fromLTRB(0, 120, 0, 0),
+           child: SafeArea(
+               child: Column(
+                 children: [
+-                  TextButton.icon(
+-                      onPressed: () async{
+-                        dynamic result = await Navigator.pushNamed(context, '/location');
+-                        setState(() {
+-                          data = {
+-                            'time' : result['time'],
+-                            'location' : result['location'],
+-                            'isDaytime' : result['isDaytime'],
+-                            'flag' : result['flag']
+-                          };
+-                        });
+-                      },
+-                      icon: Icon(
+-                        Icons.edit_location,
+-                        color: Colors.grey[300],
+-                      ),
+-                      label: Text(
+-                          'Edit Location',
+-                        style: TextStyle(
+-                          color: Colors.grey[300],
+-                        ),
+-                      ),
++                  Icon(
++                    data['isDaytime'] ? Icons.wb_sunny : Icons.nightlight_round,
++                    size: 80.0,
++                    color: data['isDaytime'] ? Colors.amber : Colors.white,
+                   ),
++                  SizedBox(height: 25.0),
+                   SizedBox(height: 20.0),
+                   Row(
+                     mainAxisAlignment: MainAxisAlignment.center,
+@@ -68,9 +57,10 @@ class _HomeState extends State<Home> {
+                       Text(
+                         data['location'],
+                         style: TextStyle(
+-                          fontSize: 28.0,
++                          fontSize: 32.0,
++                          fontWeight: FontWeight.w500,
+                           letterSpacing: 2.0,
+-                          color: Colors.white
++                          color: textColor
+                         ),
+                       )
+                     ],
+@@ -79,10 +69,44 @@ class _HomeState extends State<Home> {
+                   Text(
+                     data['time'],
+                     style: TextStyle(
+-                      fontSize: 60.0,
+-                        color: Colors.white
++                      fontSize: 64.0,
++                        color: textColor,
++                      fontWeight: FontWeight.w300,
++                    ),
++                  ),
++                  SizedBox(height: 40.0),
++                  TextButton.icon(
++                    style: TextButton.styleFrom(
++                      backgroundColor: data['isDaytime'] ? Colors.blue[200] : Colors.indigo[400],
++                      padding: EdgeInsets.symmetric(horizontal: 30, vertical: 15),
++                      shape: RoundedRectangleBorder(
++                        borderRadius: BorderRadius.circular(15),
++                      ),
++                    ),
++                    onPressed: () async{
++                      dynamic result = await Navigator.pushNamed(context, '/location');
++                      if (result == null) return;
++                      setState(() {
++                        data = {
++                          'time' : result['time'],
++                          'date' : result['date'],
++                          'location' : result['location'],
++                          'isDaytime' : result['isDaytime'],
++                          'flag' : result['flag']
++                        };
++                      });
++                    },
++                    icon: Icon(
++                      Icons.edit_location,
++                      color: textColor,
+                     ),
+-                  )
++                    label: Text(
++                      'Edit Location',
++                      style: TextStyle(
++                        color: textColor,
++                      ),
++                    ),
++                  ),
+                 ],
+               )
+           ),
+diff --git a/lib/pages/loading.dart b/lib/pages/loading.dart
+index 7c11683..b54a85e 100644
+--- a/lib/pages/loading.dart
++++ b/lib/pages/loading.dart
+@@ -10,16 +10,31 @@ class Loading extends StatefulWidget {
+ class _LoadingState extends State<Loading> {
+   
+   String time = 'loading';
++  bool hasError = false;
+ 
+   void setupWorldTime() async{
+-    WorldTime instance = WorldTime(location: 'Berlin', flag: 'germany.png', url: 'Europe/Berlin');
+-    await instance.getTime();
+-    Navigator.pushReplacementNamed(context, '/home', arguments: {
+-      'location': instance.location,
+-      'flag' : instance.flag,
+-      'time': instance.time,
+-      'isDaytime' : instance.isDaytime
+-    });
++    try{
++      WorldTime instance = WorldTime(location: 'Berlin', flag: 'germany.png', url: 'Europe/Berlin');
++
++      await instance.getTime();
++
++      if(!mounted) return;
++
++      Navigator.pushReplacementNamed(context, '/home', arguments: {
++        'location': instance.location,
++        'flag' : instance.flag,
++        'time': instance.time,
++        'date' : instance.date,
++        'isDaytime' : instance.isDaytime
++      });
++    } catch(e){
++      print(e);
++      if(!mounted) return;
++
++      setState(() {
++        hasError = true;
++      });
++    }
+   }
+ 
+   @override
+@@ -32,7 +47,29 @@ class _LoadingState extends State<Loading> {
+     return Scaffold(
+       backgroundColor: Colors.blue[900],
+       body: Center(
+-        child: SpinKitFadingCube(
++        child: hasError ? Column(
++          mainAxisAlignment: MainAxisAlignment.center,
++          children: [
++            Text(
++              'Unable to fetch time',
++              style: TextStyle(
++                color: Colors.white,
++                fontSize: 20,
++              ),
++            ),
++            SizedBox(height: 20),
++            ElevatedButton(
++                onPressed: (){
++                  setState(() {
++                    hasError = false;
++                  });
++                  setupWorldTime();
++                },
++                child:Text('Retry'),
++            ),
++          ],
++        )
++        : SpinKitFadingCube(
+           color: Colors.white,
+           size: 80.0,
+         ),
+diff --git a/lib/services/world_time.dart b/lib/services/world_time.dart
+index c5a336e..1ab0328 100644
+--- a/lib/services/world_time.dart
++++ b/lib/services/world_time.dart
+@@ -6,6 +6,7 @@ class WorldTime {
+ 
+   String location; //location name for the ui
+   String time=''; //the time in that location
++  String date=''; //the date in that location
+   String flag; //url to an asset flag icon
+   String url; //location url for api endpoint
+   late bool isDaytime; //true or false if daytime or not
+@@ -15,7 +16,14 @@ class WorldTime {
+   Future <void> getTime() async{
+ 
+     //make the request
+-    Response response = await get(Uri.parse('https://timeapi.io/api/TimeZone/zone?timeZone=$url'));
++    Response response = await get(Uri.parse('https://timeapi.io/api/TimeZone/zone?timeZone=$url')).timeout(Duration(seconds: 30));
++
++    if (response.statusCode != 200) {
++      throw Exception('Failed to fetch time');
++    }
++
++    // print(response.statusCode);
++    // print(response.body);
+ 
+     Map data = jsonDecode(response.body);
+ 
+@@ -25,6 +33,8 @@ class WorldTime {
+     //create DateTime object
+     DateTime now = DateTime.parse(datetime);
+ 
++    date = DateFormat('EEEE, d MMMM').format(now);
++
+     //set the time property
+     isDaytime = now.hour > 6 && now.hour < 20 ? true : false;
+     time = DateFormat.jm().format(now);
